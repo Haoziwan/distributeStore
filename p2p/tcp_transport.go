@@ -21,26 +21,29 @@ func NewTCPPeer(conn net.Conn, outbound bool) *TCPPeer {
 		outbound: outbound,
 	}
 }
+type TCPTransportOps struct {
+	ListenAddr string
+	HandshakeFunc HandshakeFunc
+	Decoder       Decoder
+}
+
 
 type TCPTransport struct {
-	listenAddress string
+	TCPTransportOps
 	listener      net.Listener
-	shakeHands     HandshakeFunc
-	decoder Decoder
 
 	mu            sync.RWMutex
 	peers         map[net.Addr]Peer
 }
 
-func NewTCPTransport(listenAddrs string) *TCPTransport {
+func NewTCPTransport(opts TCPTransportOps) *TCPTransport {
 	return &TCPTransport{
-		shakeHands : NOPHandshakeFunc,
-		listenAddress: listenAddrs,
+		TCPTransportOps: opts,
 	}
 }
 
 func (t *TCPTransport) ListenAndAccept() error {
-	ln, err := net.Listen("tcp", t.listenAddress)
+	ln, err := net.Listen("tcp", t.ListenAddr)
 	if err != nil {
 		return err
 	}
@@ -67,14 +70,22 @@ type Temp struct {
 func(t *TCPTransport) handleConn(conn net.Conn) {
 	fmt.Printf("new connection from %s\n", conn.RemoteAddr())
 	peer := NewTCPPeer(conn, true)
-	if err := t.shakeHands(peer); err != nil {
-		fmt.Printf("handshake failed: %v", err)
+	if err := t.HandshakeFunc(peer); err != nil {
+		fmt.Printf("TCPhandshake failed: %v", err)
 		return
 	}
 	//read loop
-	msg := &Temp{}
+	// buf := make([]byte, 1024)
+	msg := &Message{}
 	for {
-		if err := t.decoder.Decode(conn, msg); err != nil {
+		// n, err := conn.Read(buf)
+		// if err != nil {
+		// 	fmt.Printf("read message failed: %v", err)
+		// 	continue
+		// }
+		// fmt.Printf("receive message: %s\n", buf[:n])
+
+		if err := t.Decoder.Decode(conn, msg); err != nil {
 			fmt.Printf("decode message failed: %v", err)
 			continue
 		}
