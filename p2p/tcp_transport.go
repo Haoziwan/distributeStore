@@ -2,6 +2,7 @@ package p2p
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"sync"
 )
@@ -29,6 +30,7 @@ type TCPTransportOps struct {
 	ListenAddr string
 	HandshakeFunc HandshakeFunc
 	Decoder       Decoder
+	OnPeer  func(Peer) error
 }
 
 
@@ -78,19 +80,42 @@ type Temp struct {
 }
 func(t *TCPTransport) handleConn(conn net.Conn) {
 	fmt.Printf("new connection from %s\n", conn.RemoteAddr())
+
+	defer func() {
+		fmt.Printf("connection from %s closed\n", conn.RemoteAddr())
+		conn.Close()
+	}()
+
 	peer := NewTCPPeer(conn, true)
 	if err := t.HandshakeFunc(peer); err != nil {
 		fmt.Printf("TCPhandshake failed: %v", err)
 		return
+	}
+
+	if t.OnPeer != nil {
+		if err := t.OnPeer(peer); err != nil {
+			fmt.Printf("Onpeer failed: %v", err)
+			return
+		}
 	}
 	//read loop
 	// buf := make([]byte, 1024)
 	msg := &RPC{}
 	for {
 
-		if err := t.Decoder.Decode(conn, msg); err != nil {
+		err := t.Decoder.Decode(conn, msg); 
+		if err == io.EOF || err == net.ErrClosed {
+            // 连接正常关闭，退出循环
+            break
+        }
+        if err == io.ErrUnexpectedEOF {
+            // 意外的EOF，也应退出循环
+            break
+        }
+		if err != nil {
+
 			fmt.Printf("decode message failed: %v", err)
-			continue
+			return
 		}
 		msg.From = conn.RemoteAddr()
 		//fmt.Printf("From %s receive message: %v\n", msg.From, msg)
