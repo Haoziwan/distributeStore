@@ -25,6 +25,8 @@ func NewTCPPeer(conn net.Conn, outbound bool) *TCPPeer {
 type TCPTransport struct {
 	listenAddress string
 	listener      net.Listener
+	shakeHands     HandshakeFunc
+	decoder Decoder
 
 	mu            sync.RWMutex
 	peers         map[net.Addr]Peer
@@ -32,6 +34,7 @@ type TCPTransport struct {
 
 func NewTCPTransport(listenAddrs string) *TCPTransport {
 	return &TCPTransport{
+		shakeHands : NOPHandshakeFunc,
 		listenAddress: listenAddrs,
 	}
 }
@@ -58,7 +61,24 @@ func (t *TCPTransport) startAcceptLoop() error {
 	}
 }
 
+type Temp struct {
 
+}
 func(t *TCPTransport) handleConn(conn net.Conn) {
 	fmt.Printf("new connection from %s\n", conn.RemoteAddr())
+	peer := NewTCPPeer(conn, true)
+	if err := t.shakeHands(peer); err != nil {
+		fmt.Printf("handshake failed: %v", err)
+		return
+	}
+	//read loop
+	msg := &Temp{}
+	for {
+		if err := t.decoder.Decode(conn, msg); err != nil {
+			fmt.Printf("decode message failed: %v", err)
+			continue
+		}
+		fmt.Printf("receive message: %v\n", msg)
+	}
+	
 }
