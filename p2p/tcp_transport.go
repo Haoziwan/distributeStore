@@ -21,6 +21,10 @@ func NewTCPPeer(conn net.Conn, outbound bool) *TCPPeer {
 		outbound: outbound,
 	}
 }
+//close for peer interface
+func (t *TCPPeer) Close() error {
+	return t.conn.Close()
+}
 type TCPTransportOps struct {
 	ListenAddr string
 	HandshakeFunc HandshakeFunc
@@ -31,6 +35,7 @@ type TCPTransportOps struct {
 type TCPTransport struct {
 	TCPTransportOps
 	listener      net.Listener
+	rpcch  chan RPC
 
 	mu            sync.RWMutex
 	peers         map[net.Addr]Peer
@@ -39,9 +44,13 @@ type TCPTransport struct {
 func NewTCPTransport(opts TCPTransportOps) *TCPTransport {
 	return &TCPTransport{
 		TCPTransportOps: opts,
+		rpcch: make(chan RPC),
 	}
 }
 
+func (t *TCPTransport) Consume() <-chan RPC {
+	return t.rpcch
+}
 func (t *TCPTransport) ListenAndAccept() error {
 	ln, err := net.Listen("tcp", t.ListenAddr)
 	if err != nil {
@@ -76,20 +85,16 @@ func(t *TCPTransport) handleConn(conn net.Conn) {
 	}
 	//read loop
 	// buf := make([]byte, 1024)
-	msg := &Message{}
+	msg := &RPC{}
 	for {
-		// n, err := conn.Read(buf)
-		// if err != nil {
-		// 	fmt.Printf("read message failed: %v", err)
-		// 	continue
-		// }
-		// fmt.Printf("receive message: %s\n", buf[:n])
 
 		if err := t.Decoder.Decode(conn, msg); err != nil {
 			fmt.Printf("decode message failed: %v", err)
 			continue
 		}
-		fmt.Printf("receive message: %v\n", msg)
+		msg.From = conn.RemoteAddr()
+		//fmt.Printf("From %s receive message: %v\n", msg.From, msg)
+		t.rpcch <- *msg
 	}
 	
 }
