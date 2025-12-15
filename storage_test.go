@@ -30,6 +30,8 @@ func TestStore(t *testing.T) {
 	if !bytes.Equal(b,data) {
 		t.Fatal("data not match")
 	}
+
+	store.Delete(key)
 }
 
 func TestStoreDeleteKey(t *testing.T){
